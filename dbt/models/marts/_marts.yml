@@ -25,3 +25,12 @@ models:
     columns:
       - name: couverture_pct
         tests: [not_null]
+  - name: mart_depassements
+    description: Jours de dépassement constaté des seuils d'information / alerte, par station (zone de Lille).
+    columns:
+      - name: niveau
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['information', 'alerte']

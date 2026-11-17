@@ -1,0 +1,221 @@
+---
+title: "Qualité de l'air dans la métropole lilloise : ce qui baisse vraiment, une fois la météo retirée"
+output:
+  html_document:
+    self_contained: true
+    section_divs: false
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.width = 7.4, fig.height = 2.5, dpi = 150)
+suppressPackageStartupMessages({ library(dplyr); library(ggplot2); library(openair); library(DBI); library(duckdb) })
+
+nb  <- function(x, d = 1) formatC(x, format = "f", digits = d, big.mark = " ", decimal.mark = ",")
+pct <- function(x, d = 1, signe = FALSE) paste0(if (signe && x > 0) "+" else "", nb(100 * x, d), " %")
+PETROL <- "#137A8B"; GRIS <- "#9AA9AD"; AMBRE <- "#E4A93C"
+SOURCE <- "Sources : LCSQA / Geod'air (mesures horaires), Météo-France (Lille-Lesquin). Calculs : projet 27."
+theme_note <- theme_minimal(base_size = 9) +
+  theme(legend.position = "top", plot.title = element_text(face = "bold", size = 9.5),
+        plot.caption = element_text(colour = "#52514e", size = 7), panel.grid.minor = element_blank())
+
+# Séries normalisées (analyse/normalisation.R). Le dernier mois, incomplet, est écarté : effet de bord du modèle.
+journalier <- read.csv("analyse/resultats/normalise_journalier.csv") |> mutate(date = as.Date(date))
+coupure <- as.Date(format(max(journalier$date), "%Y-%m-01"))
+journalier <- filter(journalier, date < coupure)
+derniere <- max(journalier$date)
+stats <- read.csv("analyse/resultats/stats_modeles.csv")
+
+# Tendance de Theil-Sen (pente robuste, désaisonnalisée, moyennes mensuelles)
+theilsen <- function(d, col) {
+  r <- TheilSen(transmute(d, date = as.POSIXct(date, tz = "UTC"), v = .data[[col]]), pollutant = "v",
+                avg.time = "month", deseason = TRUE, plot = FALSE, silent = TRUE)$data$res2[1, ]
+  tibble(pente = r$slope, bas = r$lower, haut = r$upper, pct_an = r$slope.percent / 100, p = r$p)
+}
+tendances <- journalier |> group_by(serie) |>
+  group_modify(~ bind_rows(mutate(theilsen(.x, "brute"), mesure = "brute"),
+                           mutate(theilsen(.x, "normalisee"), mesure = "normalisee"))) |> ungroup()
+tn <- function(s, col = "pct_an") tendances[[col]][tendances$serie == s & tendances$mesure == "normalisee"]
+
+annuel <- journalier |> mutate(annee = as.integer(format(date, "%Y"))) |>
+  group_by(serie, annee) |> summarise(brute = mean(brute, na.rm = TRUE), normalisee = mean(normalisee, na.rm = TRUE),
+                                      .groups = "drop")
+an <- function(s, a, col) annuel[[col]][annuel$serie == s & annuel$annee == a]
+mensuel <- journalier |> group_by(serie, mois = as.Date(format(date, "%Y-%m-01"))) |>
+  summarise(brute = mean(brute, na.rm = TRUE), normalisee = mean(normalisee, na.rm = TRUE), .groups = "drop")
+
+# ZFE (en vigueur le 01/01/2025) : rupture de niveau ou de pente sur le NO2 normalisé de la station trafic
+zfe <- mensuel |> filter(serie == "Roubaix Serres NO2") |>
+  mutate(t = as.numeric(mois - min(mois)) / 365.25, apres = mois >= as.Date("2025-01-01"),
+         t_apres = pmax(0, as.numeric(mois - as.Date("2025-01-01")) / 365.25))
+m_zfe <- lm(normalisee ~ t + apres + t_apres, data = zfe)
+ic <- confint(m_zfe)
+avant <- lm(normalisee ~ t, data = filter(zfe, !apres))
+prolonge <- predict(avant, newdata = filter(zfe, apres))
+ecart_zfe <- mean(zfe$normalisee[zfe$apres] - prolonge)
+
+con <- dbConnect(duckdb(), "data/air.duckdb", read_only = TRUE)
+depassements <- dbGetQuery(con, "select * from mart_depassements")
+pluie <- dbGetQuery(con, "select year(heure_utc) as annee, sum(pluie_mm) as mm from stg_meteo__lesquin group by 1")
+mm <- function(a) nb(pluie$mm[pluie$annee == a], 0)
+dbDisconnect(con, shutdown = TRUE)
+jours_an <- depassements |> mutate(annee = as.integer(format(jour, "%Y"))) |>
+  distinct(annee, polluant, jour) |> count(annee, polluant) |>
+  tidyr::complete(annee = 2021:2026, polluant = c("PM10", "O3", "NO2"), fill = list(n = 0))
+pm10_mars <- with(distinct(filter(depassements, polluant == "PM10"), jour),
+                  sum(format(jour, "%m") == "03") / length(jour))
+n_alerte <- n_distinct(depassements$jour[depassements$niveau == "alerte"])
+```
+
+<style>
+@page { size: A4; margin: 13mm 15mm; }
+body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 10.2pt; line-height: 1.42; color: #142226; background: #fff; }
+.main-container { max-width: 180mm; }
+h1.title { font-size: 16pt; margin: 0 0 3px; color: #0A4B55; }
+h2 { font-size: 11.5pt; margin: 12px 0 5px; padding-bottom: 2px; border-bottom: 2px solid #D7E2DF; color: #0F6E7D; }
+p, li { margin: 0 0 4px; }
+.entete { color: #4E6469; font-size: 8.5pt; margin-bottom: 8px; }
+.constat { border-left: 3px solid #137A8B; padding: 2px 0 2px 9px; margin: 6px 0; }
+.constat b.fort { font-size: 12pt; color: #0A4B55; }
+.encadre { background: #F3F6F4; border-radius: 4px; padding: 6px 10px; margin: 8px 0; font-size: 9.2pt; }
+.encadre.limites { background: #fff7e6; border-left: 3px solid #E4A93C; }
+table { border-collapse: collapse; font-size: 9pt; margin: 4px 0 8px; }
+th, td { padding: 2px 8px; border-bottom: 1px solid #D7E2DF; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+.saut { page-break-before: always; }
+img { max-width: 100%; }
+</style>
+
+<div class="entete">Note d'analyse · projet de portfolio (Valentin Ratigniet), sans lien avec un organisme officiel ·
+mesures horaires du 01/01/2021 au `r format(derniere, "%d/%m/%Y")`, données ouvertes · code et méthode : dépôt projet-27-qualite-air-mel</div>
+
+## L'essentiel
+
+<div class="constat"><b class="fort">Le dioxyde d'azote baisse d'environ `r nb(-100 * tn("Roubaix Serres NO2"), 1)` % par an
+le long du trafic</b>, une fois l'effet de la météo retiré : à la station trafic de Roubaix, la concentration
+« à météo égale » passe de `r nb(an("Roubaix Serres NO2", 2021, "normalisee"))` µg/m³ en 2021 à
+`r nb(an("Roubaix Serres NO2", 2025, "normalisee"))` en 2025. La station de fond d'Halluin baisse au même rythme
+(`r pct(tn("Halluin stade NO2"))` par an) : la baisse n'est pas propre à un axe.</div>
+
+<div class="constat"><b class="fort">Une année « propre » peut n'être qu'une année pluvieuse.</b> En données brutes, les
+particules fines (PM2.5) de Roubaix remontent de `r pct(an("Roubaix Serres PM2.5", 2025, "brute") / an("Roubaix Serres PM2.5", 2024, "brute") - 1, 0, TRUE)`
+entre 2024 et 2025. À météo égale, elles sont stables (`r pct(an("Roubaix Serres PM2.5", 2025, "normalisee") / an("Roubaix Serres PM2.5", 2024, "normalisee") - 1, 0, TRUE)`) :
+c'est 2024, la plus pluvieuse de la période (`r mm(2024)` mm à Lesquin, contre `r mm(2025)` mm en 2025), qui était exceptionnellement favorable. Juger une politique sur la série brute
+d'une année sur l'autre conduit à de fausses conclusions.</div>
+
+<div class="constat"><b class="fort">Les pics de particules sont surtout printaniers :</b>
+`r pct(pm10_mars, 0)` des jours de dépassement du seuil d'information pour les PM10 tombent en mars.
+La métropole a connu `r n_alerte` jour au seuil d'alerte sur la période, en décembre 2022.</div>
+
+```{r graphique-no2}
+mensuel |> filter(serie %in% c("Roubaix Serres NO2", "Halluin stade NO2")) |>
+  mutate(serie = factor(serie, c("Roubaix Serres NO2", "Halluin stade NO2"),
+                        c("Roubaix Serres (trafic)", "Halluin stade (fond)"))) |>
+  tidyr::pivot_longer(c(brute, normalisee)) |>
+  mutate(name = ifelse(name == "brute", "Mesure brute", "À météo égale (normalisée)")) |>
+  ggplot(aes(mois, value, colour = name)) + geom_line(linewidth = 0.55) + facet_wrap(~serie, nrow = 1) +
+  geom_vline(xintercept = as.Date("2025-01-01"), linetype = "22", colour = AMBRE, linewidth = 0.4) +
+  scale_colour_manual(values = c("Mesure brute" = GRIS, "À météo égale (normalisée)" = PETROL), name = NULL) +
+  labs(title = "NO2, moyennes mensuelles (µg/m³) — trait orange : entrée en vigueur de la ZFE", x = NULL, y = NULL,
+       caption = SOURCE) + theme_note
+```
+
+## Ce que mesure la normalisation météo
+
+Les concentrations dépendent autant du temps qu'il fait que de ce qui est émis : le vent disperse, la pluie lessive,
+une inversion de température par temps froid et calme piège les polluants au sol. Pour isoler les émissions, un
+modèle d'apprentissage (forêt aléatoire) apprend, heure par heure, la concentration à partir de la météo de
+Lille-Lesquin et du calendrier. On recalcule ensuite chaque jour avec des météos tirées au hasard dans toute la période :
+ce qui reste ne dépend plus de la météo du jour. Les modèles expliquent entre `r pct(min(stats$r2_test), 0)` et
+`r pct(max(stats$r2_test), 0)` des variations horaires sur des heures qu'ils n'ont pas vues à l'entraînement.
+
+```{r tableau}
+lib <- c("Roubaix Serres NO2" = "Roubaix Serres — NO₂", "Halluin stade NO2" = "Halluin stade — NO₂",
+         "Roubaix Serres PM2.5" = "Roubaix Serres — PM2.5", "Roubaix Serres PM10" = "Roubaix Serres — PM10",
+         "Tourcoing Houpline PM2.5" = "Tourcoing Houpline — PM2.5 (2023-)", "Tourcoing Houpline NO2" = "Tourcoing Houpline — NO₂ (2023-)")
+inf <- setNames(stats$influence, stats$serie)
+signif_txt <- function(p) ifelse(p < 0.001, "p < 0,001", ifelse(p < 0.05, paste0("p = ", nb(p, 3)), "non significative"))
+tab <- tendances |> tidyr::pivot_wider(id_cols = serie, names_from = mesure, values_from = c(pct_an, p)) |>
+  transmute(`Station — polluant` = lib[serie], Influence = inf[serie],
+            `Brute (%/an)` = nb(100 * pct_an_brute), `À météo égale (%/an)` = nb(100 * pct_an_normalisee),
+            `Significativité` = signif_txt(p_normalisee)) |>
+  arrange(match(`Station — polluant`, lib))
+knitr::kable(tab, align = "llrrl", caption = "Tendance 2021-2026 (pente de Theil-Sen désaisonnalisée sur les moyennes mensuelles)")
+```
+
+Le trafic et le fond baissent au même rythme pour le NO₂, ce qui pointe vers des causes larges (renouvellement du parc
+automobile, chauffage) plutôt que vers une mesure locale. Pour les particules, l'écart entre la station trafic et la
+station de fond est faible : elles viennent en grande partie du fond régional, et une politique de circulation n'en
+réduit qu'une partie.
+
+```{r graphique-annuel, fig.height = 2.4}
+annuel |> filter(serie %in% c("Roubaix Serres PM2.5", "Roubaix Serres NO2")) |>
+  tidyr::pivot_longer(c(brute, normalisee)) |>
+  mutate(name = ifelse(name == "brute", "Mesure brute", "À météo égale"),
+         serie = sub("Roubaix Serres ", "Roubaix Serres — ", serie)) |>
+  ggplot(aes(factor(annee), value, fill = name)) + geom_col(position = position_dodge(0.75), width = 0.7) +
+  facet_wrap(~serie, scales = "free_y", nrow = 1) +
+  scale_fill_manual(values = c("Mesure brute" = GRIS, "À météo égale" = PETROL), name = NULL) +
+  labs(title = paste0("Moyennes annuelles (µg/m³) — 2026 jusqu'au ", format(derniere, "%d/%m")), x = NULL, y = NULL,
+       caption = SOURCE) + theme_note
+```
+
+## Les épisodes de pollution
+
+```{r graphique-episodes, fig.height = 1.9}
+jours_an |> filter(polluant != "NO2") |>
+  ggplot(aes(factor(annee), n, fill = polluant)) + geom_col(width = 0.65) +
+  scale_fill_manual(values = c(PM10 = PETROL, O3 = AMBRE), labels = c(PM10 = "PM10 (moyenne journalière > 50)",
+                                                                       O3 = "Ozone (horaire > 180)"), name = NULL) +
+  labs(title = "Jours de dépassement constaté du seuil d'information, au moins une station de la zone de Lille",
+       x = NULL, y = NULL, caption = SOURCE) + theme_note
+```
+
+Le NO₂ n'a jamais dépassé son seuil horaire d'information (200 µg/m³) sur la période. Les dépassements viennent des
+particules, surtout en fin d'hiver et au printemps, période connue pour la formation de particules secondaires
+(nitrate d'ammonium issu du mélange d'émissions agricoles, routières et de chauffage), et de l'ozone lors des épisodes
+de chaleur estivaux. 2024 n'en compte aucun, ce qui rejoint le constat d'une année météorologiquement favorable.
+
+Ces jours sont des dépassements **constatés** aux stations, pas les procédures préfectorales : celles-ci sont aussi
+déclenchées sur prévision et sur des critères de surface et de population. Aucune liste ouverte des procédures
+n'existe pour les Hauts-de-France ; il n'est donc pas possible ici de mesurer l'effet des mesures d'urgence
+(abaissement des vitesses, etc.).
+
+## Zone à faibles émissions : un point d'étape, pas une évaluation
+
+```{r zfe-chiffres, include = FALSE}
+saut_niveau <- coef(m_zfe)[["apresTRUE"]]; saut_ic <- ic["apresTRUE", ]
+pente_avant <- coef(m_zfe)[["t"]]
+pente_apres <- pente_avant + coef(m_zfe)[["t_apres"]]
+```
+
+La ZFE de la Métropole européenne de Lille est en vigueur depuis le 1^er^ janvier 2025. À la station trafic de
+Roubaix, le NO₂ à météo égale baissait de `r nb(-pente_avant, 2)` µg/m³ par an avant cette date. Une régression
+segmentée trouve deux mouvements de sens contraire au 1^er^ janvier 2025 : une petite marche à la baisse
+(`r nb(saut_niveau, 2)` µg/m³), puis une pente qui `r if (pente_apres > pente_avant) "ralentit" else "s'accélère"`
+(`r nb(pente_apres, 2)` µg/m³ par an). Les deux se compensent : sur 2025-2026, le NO₂ se situe en moyenne à
+`r nb(ecart_zfe, 2)` µg/m³ de la tendance d'avant prolongée. **Aucun effet net de la ZFE n'est mesurable à ce
+stade.** Les intervalles de confiance de ces coefficients ne sont pas fiables ici : la série normalisée est lissée par
+construction et ses valeurs mensuelles ne sont pas indépendantes.
+
+Ce résultat n'est pas une preuve d'inefficacité : moins de deux ans de recul, une seule station trafic continue, des
+restrictions qui ne visent que les véhicules les plus anciens (une part du parc déjà en recul), des contrôles encore
+limités et un cadre national remis en cause au Parlement en 2026. Ce qu'il dit, c'est qu'un effet éventuel est plus petit que les
+variations que la mesure permet de distinguer aujourd'hui.
+
+<div class="encadre"><b>Ce qui permettrait une vraie évaluation.</b> (1) Publier en données ouvertes l'historique des
+procédures préfectorales et des épisodes, comme d'autres régions le font. (2) Maintenir au moins une station trafic et
+une station de fond urbain sur une longue durée dans Lille même : trois des sept stations de la zone ont fermé et deux ont ouvert depuis 2021.
+(3) Croiser avec les comptages routiers et la composition du parc (vignettes Crit'Air) pour relier une baisse à une
+cause.</div>
+
+<div class="encadre limites"><b>Limites.</b> Données « temps réel », avant validation définitive par le producteur.
+Une seule station météo pour toute la zone ; pas de rayonnement solaire ni de hauteur de couche de mélange. La
+normalisation retire l'effet de la météo, pas celui des autres facteurs (trafic, chauffage, épisodes importés) :
+une tendance n'est pas une causalité. Conclusions par station, jamais « pour la métropole ». Le dernier mois,
+incomplet, est écarté. Le test de rupture ZFE ne tient pas compte de l'autocorrélation des séries mensuelles normalisées.</div>
+
+<div class="encadre"><b>Méthode.</b> `r nb(sum(stats$heures), 0)` mesures horaires valides de 6 séries
+(LCSQA / Geod'air), jointes à la météo horaire de Lille-Lesquin (Météo-France). Ingestion Python → DuckDB,
+transformations et 12 tests dbt, modèles en R : `rmweather` (forêt aléatoire `ranger`, 300 arbres, 100 tirages de météo ;
+Grange et Carslaw, 2019), tendances de Theil-Sen (`openair`), rupture ZFE par régression segmentée sur les moyennes
+mensuelles normalisées. Seuils : arrêté du 7 avril 2016 relatif au déclenchement des procédures préfectorales.</div>
