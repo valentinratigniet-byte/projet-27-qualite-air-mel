@@ -1,0 +1,7 @@
+"serie","influence","heures","r2_test","rmse_test","r2_oob"
+"Roubaix Serres NO2","Trafic",49273,0.804,6.25,0.787
+"Halluin stade NO2","Fond",45159,0.811,4.44,0.798
+"Roubaix Serres PM2.5","Trafic",46001,0.807,4.75,0.774
+"Roubaix Serres PM10","Trafic",44208,0.773,6.53,0.755
+"Tourcoing Houpline PM2.5","Fond",32190,0.849,3.97,0.815
+"Tourcoing Houpline NO2","Fond",30331,0.82,4.87,0.808
