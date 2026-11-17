@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+data/
+*.duckdb
+*.duckdb.wal
+dbt/target/
+dbt/logs/
+.Rhistory
+.RData
+.Rproj.user/
