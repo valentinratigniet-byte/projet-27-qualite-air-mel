@@ -1,0 +1,29 @@
+# Ingestion réelle sur un échantillon (3 jours LCSQA + météo Lille-Lesquin), puis dbt build (modèles + tests).
+# La normalisation rmweather (plusieurs minutes par série) et le rendu de la note se lancent en local.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances
+        run: pip install pandas duckdb==1.5.5 dbt-duckdb==1.11.0
+      - name: Test du parseur (formats avec et sans guillemets)
+        run: python ingestion/ingest.py test
+      - name: Ingestion d'un échantillon réel
+        run: |
+          python ingestion/ingest.py air --debut 2026-01-05 --fin 2026-01-07
+          python ingestion/ingest.py meteo
+      - name: dbt build (modèles et tests)
+        working-directory: dbt
+        run: dbt build --profiles-dir .
