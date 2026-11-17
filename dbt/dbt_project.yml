@@ -1,0 +1,11 @@
+name: qualite_air_mel
+version: "1.0.0"
+profile: qualite_air_mel
+model-paths: ["models"]
+test-paths: ["tests"]
+models:
+  qualite_air_mel:
+    staging:
+      +materialized: table
+    marts:
+      +materialized: table

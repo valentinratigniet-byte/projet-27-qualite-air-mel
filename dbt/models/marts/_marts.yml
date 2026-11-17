@@ -1,0 +1,27 @@
+version: 2
+models:
+  - name: dim_stations
+    columns:
+      - name: code_site
+        tests: [unique, not_null]
+      - name: influence
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['Fond', 'Trafic', 'Industrielle']
+  - name: fct_mesures_meteo
+    description: Entrée de rmweather. Valeurs légèrement négatives conservées (bruit d'analyseur autour de zéro, validées par le producteur).
+    columns:
+      - name: polluant
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['NO2', 'PM10', 'PM2.5']
+      - name: valeur
+        tests: [not_null]
+      - name: heure_utc
+        tests: [not_null]
+  - name: mart_couverture
+    columns:
+      - name: couverture_pct
+        tests: [not_null]

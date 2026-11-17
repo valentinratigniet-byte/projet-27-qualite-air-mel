@@ -1,0 +1,10 @@
+version: 2
+sources:
+  - name: raw
+    schema: main
+    description: Tables chargées par ingestion/ingest.py
+    tables:
+      - name: raw_lcsqa
+        description: Moyennes horaires LCSQA (Geod'air, temps réel), Hauts-de-France, 2021 → aujourd'hui. Horodatage en UTC (heure de début).
+      - name: raw_meteo
+        description: Météo horaire Météo-France, station Lille-Lesquin (59343001), heure UTC.

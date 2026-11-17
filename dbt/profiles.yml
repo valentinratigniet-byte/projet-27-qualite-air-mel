@@ -1,0 +1,7 @@
+qualite_air_mel:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/air.duckdb
+      threads: 4
