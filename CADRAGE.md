@@ -29,7 +29,7 @@ Livrable principal : **une note de 4 pages** (3 graphiques, 1 encadré méthode,
 - 2017-2020 : seulement en XML horaire (dossier `old/`). Écarté pour la V1 ; de toute façon 2020 est perturbé par les confinements.
 - Pièges vus :
   - le format change selon l'année (guillemets jusqu'en 2023, puis non) : lecture avec `sep=";"` et `encoding="utf-8-sig"` ;
-  - colonne `validité` : `1` valide, `-1` invalide, `4` à documenter (note explicative LCSQA) ;
+  - colonne `validité` : `1` valide, `-1` invalide, `4` = valide **ozone uniquement** (méthode de référence différente, apparaît en 2025 ; vérifié : 100 % des codes 4 sont de l'O₃). Pour NO₂ et particules, on garde `validité = 1` ;
   - les valeurs « temps réel » ne sont pas toutes les valeurs validées définitives.
 
 **Le réseau lillois change dans le temps.** Stations de la zone « ZAG LILLE » trouvées sur 4 jours témoins :
@@ -44,7 +44,20 @@ Livrable principal : **une note de 4 pages** (3 graphiques, 1 encadré méthode,
 | Tourcoing Houpline | Fond urbain | NO₂, PM10, PM2.5 | — | ✓ | ✓ | ✓ |
 | Wattignies | Fond périurbain | NO₂, PM10, PM2.5 | — | — | ✓ | ✓ |
 
-Conséquence : seules **Roubaix Serres** (trafic) et **Halluin stade** (fond, NO₂) couvrent toute la période. Les autres servent de contrôle sur leur fenêtre. Une tendance « métropole » ne doit **jamais** mélanger des stations qui entrent et sortent du réseau : on modélise station par station. La couverture exacte sera mesurée jour par jour à l'ingestion.
+Conséquence : seules **Roubaix Serres** (trafic) et **Halluin stade** (fond, NO₂) couvrent toute la période. Les autres servent de contrôle sur leur fenêtre. Une tendance « métropole » ne doit **jamais** mélanger des stations qui entrent et sortent du réseau : on modélise station par station. 
+**Couverture réelle mesurée après ingestion** (17/11/2026, 2 146 jours chargés du 01/01/2021 au 16/11/2026, 8,2 millions de lignes Hauts-de-France, base de 123 Mo) — part d'heures valides entre la première et la dernière mesure :
+
+| Station | Influence | NO₂ | PM10 | PM2.5 | Période |
+|---|---|---|---|---|---|
+| Roubaix Serres | Trafic | 95,8 % | 86,0 % | 89,5 % | 2021 → 2026 |
+| Halluin stade | Fond | 87,8 % | — | — | 2021 → 2026 |
+| Lille Leeds | Trafic | 92,5 % | — | 76,1 % | 2021 → janv. 2024 |
+| Lille Fives | Fond | 83,8 % | 95,4 % | 78,6 % | 2021 → janv. 2022 |
+| Marcq CTM | Fond | — | 70,2 % | — | 2021 → déc. 2024 |
+| Tourcoing Houpline | Fond | 91,1 % | 96,7 % | 96,7 % | janv. 2023 → 2026 |
+| Wattignies | Fond | 96,3 % | 98,9 % | 98,9 % | déc. 2024 → 2026 |
+
+Séries retenues pour la tendance longue : **Roubaix Serres (NO₂, PM10, PM2.5)** et **Halluin stade (NO₂)**. Tourcoing Houpline (près de 4 ans) sert de contrôle de fond pour les particules.
 
 ### Météo horaire (Météo-France, data.gouv.fr)
 
