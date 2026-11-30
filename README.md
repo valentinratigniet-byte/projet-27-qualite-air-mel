@@ -19,6 +19,44 @@ mesure comme la zone à faibles émissions (ZFE) sur la série brute, mène faci
 **Question : une fois l'effet de la météo retiré, l'air de la métropole lilloise s'améliore-t-il, et de combien ?**
 Sous-questions : trafic contre fond, épisodes de pollution, point d'étape sur la ZFE (en vigueur le 01/01/2025).
 
+## Méthodologie : la démarche, étape par étape
+
+**1. Choisir des séries comparables avant de calculer quoi que ce soit.** Le réseau de stations a changé depuis
+2021 (3 fermetures, 2 ouvertures). Une moyenne « métropole » aurait mélangé l'évolution de la pollution et celle du
+réseau. J'ai donc retenu les stations qui couvrent toute la période, une par une : Roubaix Serres (trafic : NO₂,
+PM2.5, PM10) et Halluin stade (fond : NO₂). Tourcoing Houpline (fond, depuis 2023) sert de contrôle.
+
+**2. Préparer une table horaire unique.** Chaque mesure valide est jointe à la météo de Lille-Lesquin de la même
+heure (tout est en UTC, vérifié sur les jours de changement d'heure) et au calendrier. Le modèle dbt
+`fct_mesures_meteo` porte cette jointure ; 12 tests vérifient l'unicité de la mesure horaire, la présence de la météo, des valeurs plausibles et les catégories attendues.
+
+**3. Apprendre ce que la météo explique.** Pour chaque série, une forêt aléatoire (`rmweather`, 300 arbres) prédit
+la concentration horaire à partir du vent (vitesse, direction), de la température, de l'humidité, de la pression,
+de l'heure, du jour de la semaine, du jour de l'année et d'un compteur de temps. Le modèle est jugé sur 20 % des
+heures qu'il n'a jamais vues : R² de 0,77 à 0,85. Le vent arrive en tête pour le NO₂, signe que le modèle capte
+bien la dispersion et pas seulement la saisonnalité.
+
+**4. Retirer la météo.** On garde chaque heure telle quelle (date, heure, tendance), mais on lui attribue 100 fois
+une météo tirée au hasard dans l'historique, puis on fait la moyenne des 100 prédictions. Ce qui reste, c'est la
+concentration qu'on aurait observée avec une météo « moyenne » : la série normalisée.
+
+**5. Mesurer la tendance de façon robuste.** Sur les moyennes mensuelles, brutes puis normalisées, une pente de
+Theil-Sen désaisonnalisée (`openair`) donne l'évolution en % par an. Theil-Sen est une médiane de pentes, peu
+sensible à un mois exceptionnel. L'écart entre la tendance brute et la tendance normalisée mesure ce qui ne venait
+que de la météo. C'est ainsi que la « hausse » de +15 % des PM2.5 en 2025 se révèle n'être que le contrecoup d'une
+année 2024 très pluvieuse.
+
+**6. Tester la ZFE sans conclure trop vite.** Une régression segmentée sur le NO₂ normalisé de la station trafic
+cherche une rupture de niveau ou de pente au 01/01/2025. La tendance d'avant est prolongée et comparée à ce qui a
+été mesuré : écart de +0,02 µg/m³. Moins de deux ans de recul : c'est un point d'étape, pas une évaluation.
+
+**7. Écrire pour un décideur.** Les résultats sont restitués dans une note de 3 pages, avec ses limites et ce
+qu'il faudrait publier pour une vraie évaluation. Chaque chiffre de la note est recalculé à chaque rendu (R Markdown).
+
+**Ce que j'ai écarté et pourquoi :** une moyenne de toutes les stations (biais de réseau), une comparaison brute
+d'une année sur l'autre (biais météo), un modèle linéaire simple (le vent et la température jouent de façon non
+linéaire et en interaction).
+
 ## Résultats
 
 ![NO2 et particules : mesure brute contre normalisée](analyse/figures/brute_vs_normalisee.png)
